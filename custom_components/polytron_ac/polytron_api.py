@@ -9,6 +9,9 @@ import logging
 
 _LOGGER = logging.getLogger(__name__)
 
+# Loading certificates blocks, so do it at import time, outside the event loop
+_SSL_CONTEXT = ssl.create_default_context()
+
 class PolytronError(Exception):
     """The Polytron cloud returned no usable answer."""
 
@@ -31,7 +34,7 @@ class PolytronAPI:
         self.username = username
         self.token = token
         self.user_b = user_b
-        self.ssl_ctx = ssl.create_default_context()
+        self.ssl_ctx = _SSL_CONTEXT
 
     @staticmethod
     def request_wa_otp(phone: str) -> dict:
