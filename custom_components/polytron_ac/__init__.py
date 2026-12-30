@@ -7,10 +7,11 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN, CONF_USERNAME, CONF_TOKEN, CONF_USER_B, SCAN_INTERVAL_SECONDS
-from .polytron_api import PolytronAPI
+from .polytron_api import PolytronAPI, PolytronAuthError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,13 +28,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Initial device discovery
     try:
         devices = await hass.async_add_executor_job(api.get_devices)
+    except PolytronAuthError as err:
+        raise ConfigEntryAuthFailed(str(err)) from err
     except Exception as err:
-        _LOGGER.error("Failed to connect to Polytron IoT service: %s", err)
-        raise UpdateFailed(f"Connection error: {err}") from err
+        # ConfigEntryNotReady makes Home Assistant retry on its own
+        raise ConfigEntryNotReady(f"Connection error: {err}") from err
 
     async def async_update_data():
         """Fetch data from Polytron API for all registered devices."""
         data = {}
+        last_error = None
         for dev in devices:
             sn = dev.get("serialNumber")
             if not sn:
@@ -44,13 +48,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     "meta": dev,
                     "state": state
                 }
+            except PolytronAuthError as err:
+                raise ConfigEntryAuthFailed(str(err)) from err
             except Exception as err:
+                last_error = err
                 _LOGGER.warning("Error updating Polytron device %s: %s", sn, err)
+        if not data and last_error:
+            raise UpdateFailed(f"Error updating Polytron devices: {last_error}")
         return data
 
     coordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
+        config_entry=entry,
         name=DOMAIN,
         update_method=async_update_data,
         update_interval=timedelta(seconds=SCAN_INTERVAL_SECONDS),

@@ -14,6 +14,10 @@
         "data": {
           "otp_code": "Kode OTP (6 digit)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Masuk ulang ke Polytron",
+        "description": "Sesi untuk **{phone}** perlu diperbarui. Tekan kirim untuk menerima OTP baru lewat WhatsApp."
       }
     },
     "error": {
@@ -22,7 +26,9 @@
       "cannot_connect": "Gagal terhubung ke server Polytron IoT. Periksa koneksi internet Anda."
     },
     "abort": {
-      "already_configured": "Akun Polytron ini sudah terhubung di Home Assistant."
+      "already_configured": "Akun Polytron ini sudah terhubung di Home Assistant.",
+      "reauth_successful": "Berhasil masuk ulang.",
+      "reconfigure_successful": "Berhasil terhubung ulang."
     }
   }
 }

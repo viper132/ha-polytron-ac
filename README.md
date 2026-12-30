@@ -72,6 +72,10 @@ This integration replaces the legacy, slow official mobile app with native, ligh
 6. Enter the 6-digit OTP code into the Home Assistant prompt.
 7. Your air conditioner (`climate.*`) and telemetry sensors (`sensor.*`) will automatically be discovered and configured.
 
+### Signing in again
+
+If the Polytron session expires, Home Assistant asks you to re-authenticate and a new OTP is sent once you submit the form. You can also request one at any time from the integration's **⋮** menu → **Reconfigure**. There is no need to remove the integration. Requires Home Assistant 2024.11 or newer.
+
 ---
 
 ## 📊 Dashboard Card Examples (Lovelace)

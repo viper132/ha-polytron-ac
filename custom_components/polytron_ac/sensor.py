@@ -56,6 +56,10 @@ class PolytronBaseSensor(CoordinatorEntity, SensorEntity):
         }
 
     @property
+    def available(self) -> bool:
+        return super().available and self._serial in (self.coordinator.data or {})
+
+    @property
     def _sensors(self) -> dict:
         if not self.coordinator.data:
             return {}

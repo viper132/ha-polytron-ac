@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 import voluptuous as vol
 
@@ -55,6 +56,43 @@ class PolytronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+        """Start over after the session token was rejected."""
+        self._phone = entry_data[CONF_USERNAME]
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Let the user request a new OTP by hand."""
+        self._phone = self._get_reconfigure_entry().data[CONF_USERNAME]
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Send an OTP only once the user asks for it."""
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            try:
+                res = await self.hass.async_add_executor_job(
+                    PolytronAPI.request_wa_otp, self._phone
+                )
+                if res.get("error") == "0":
+                    return await self.async_step_otp()
+                errors["base"] = "otp_send_failed"
+            except Exception as err:
+                _LOGGER.exception("Failed to request OTP from Polytron: %s", err)
+                errors["base"] = "cannot_connect"
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({}),
+            errors=errors,
+            description_placeholders={"phone": self._phone or ""},
+        )
+
     async def async_step_otp(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -70,6 +108,22 @@ class PolytronConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 token = res.get("token") or res.get("data", {}).get("token")
                 if token:
                     await self.async_set_unique_id(self._phone)
+                    if self.source in (
+                        config_entries.SOURCE_REAUTH,
+                        config_entries.SOURCE_RECONFIGURE,
+                    ):
+                        entry = (
+                            self._get_reauth_entry()
+                            if self.source == config_entries.SOURCE_REAUTH
+                            else self._get_reconfigure_entry()
+                        )
+                        return self.async_update_reload_and_abort(
+                            entry,
+                            data_updates={
+                                CONF_TOKEN: token,
+                                CONF_USER_B: res.get("userB", ""),
+                            },
+                        )
                     self._abort_if_unique_id_configured()
                     return self.async_create_entry(
                         title=f"Polytron ({self._phone})",

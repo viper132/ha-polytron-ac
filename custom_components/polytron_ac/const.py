@@ -26,15 +26,15 @@ POLYTRON_TO_HVAC_MODE = {
 
 # Fan modes mapping
 FAN_MODE_TO_POLYTRON = {
-    "low": 0,
-    "auto": 1,
+    "auto": 0,
+    "high": 1,
     "medium": 2,
-    "high": 3,
+    "low": 3,
 }
 
 POLYTRON_TO_FAN_MODE = {
-    0: "low",
-    1: "auto",
+    0: "auto",
+    1: "high",
     2: "medium",
-    3: "high",
+    3: "low",
 }

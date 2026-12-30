@@ -17,6 +17,7 @@ from homeassistant.components.climate.const import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature, ATTR_TEMPERATURE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -27,6 +28,7 @@ from .const import (
     FAN_MODE_TO_POLYTRON,
     POLYTRON_TO_FAN_MODE,
 )
+from .polytron_api import PolytronAuthError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +96,25 @@ class PolytronClimateEntity(CoordinatorEntity, ClimateEntity):
         }
 
     @property
+    def available(self) -> bool:
+        """Unavailable rather than a made-up state when the last read failed."""
+        return super().available and bool(self._dev_data)
+
+    async def _async_send(self, enum_id: int, dtyp: int, value: int) -> None:
+        """Send one command and report failures to the caller."""
+        try:
+            success = await self.hass.async_add_executor_job(
+                self._api.send_control, self._serial, enum_id, dtyp, value
+            )
+        except PolytronAuthError as err:
+            self.coordinator.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError("Polytron session expired, sign in again") from err
+        except Exception as err:
+            raise HomeAssistantError(f"Polytron command failed: {err}") from err
+        if not success:
+            raise HomeAssistantError("Polytron cloud rejected the command")
+
+    @property
     def _dev_data(self) -> dict:
         """Get live data for this device from coordinator."""
         if not self.coordinator.data:
@@ -146,8 +167,7 @@ class PolytronClimateEntity(CoordinatorEntity, ClimateEntity):
     @property
     def fan_mode(self) -> str | None:
         """Return the fan setting."""
-        fan_val = self._controls.get("fan_speed", 1)
-        return POLYTRON_TO_FAN_MODE.get(fan_val, "auto")
+        return POLYTRON_TO_FAN_MODE.get(self._controls.get("fan_speed"))
 
     @property
     def swing_mode(self) -> str | None:
@@ -162,74 +182,48 @@ class PolytronClimateEntity(CoordinatorEntity, ClimateEntity):
         temp_int = int(round(temperature))
         # Ensure bounds 16 - 32
         temp_int = max(16, min(32, temp_int))
-        success = await self.hass.async_add_executor_job(
-            self._api.send_control, self._serial, 3, 3, temp_int
-        )
-        if success:
-            self._controls["target_temp"] = temp_int
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
+        await self._async_send(3, 3, temp_int)
+        await self._async_apply("target_temp", temp_int)
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set new target hvac mode."""
         if hvac_mode == HVACMode.OFF:
-            success = await self.hass.async_add_executor_job(
-                self._api.send_control, self._serial, 0, 2, 0
-            )
-            if success:
-                self._controls["power"] = 0
-                self.async_write_ha_state()
-                await self.coordinator.async_request_refresh()
+            await self._async_send(0, 2, 0)
+            await self._async_apply("power", 0)
             return
 
         # Turn ON if currently OFF
         if self._controls.get("power", 0) == 0:
-            await self.hass.async_add_executor_job(
-                self._api.send_control, self._serial, 0, 2, 1
-            )
+            await self._async_send(0, 2, 1)
             self._controls["power"] = 1
 
         mode_code = HVAC_MODE_TO_POLYTRON.get(str(hvac_mode), 2)
-        success = await self.hass.async_add_executor_job(
-            self._api.send_control, self._serial, 1, 3, mode_code
-        )
-        if success:
-            self._controls["mode"] = mode_code
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
+        await self._async_send(1, 3, mode_code)
+        await self._async_apply("mode", mode_code)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set new target fan mode."""
-        fan_code = FAN_MODE_TO_POLYTRON.get(fan_mode.lower(), 1)
-        success = await self.hass.async_add_executor_job(
-            self._api.send_control, self._serial, 4, 3, fan_code
-        )
-        if success:
-            self._controls["fan_speed"] = fan_code
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
+        fan_code = FAN_MODE_TO_POLYTRON[fan_mode.lower()]
+        await self._async_send(4, 3, fan_code)
+        await self._async_apply("fan_speed", fan_code)
 
     async def async_set_swing_mode(self, swing_mode: str) -> None:
         """Set new target swing operation."""
         swing_val = 1 if swing_mode == SWING_VERTICAL else 0
-        success = await self.hass.async_add_executor_job(
-            self._api.send_control, self._serial, 5, 2, swing_val
-        )
-        if success:
-            self._controls["swing"] = swing_val
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
+        await self._async_send(5, 2, swing_val)
+        await self._async_apply("swing", swing_val)
 
     async def async_turn_on(self) -> None:
         """Turn the entity on."""
-        success = await self.hass.async_add_executor_job(
-            self._api.send_control, self._serial, 0, 2, 1
-        )
-        if success:
-            self._controls["power"] = 1
-            self.async_write_ha_state()
-            await self.coordinator.async_request_refresh()
+        await self._async_send(0, 2, 1)
+        await self._async_apply("power", 1)
 
     async def async_turn_off(self) -> None:
         """Turn the entity off."""
         await self.async_set_hvac_mode(HVACMode.OFF)
+
+    async def _async_apply(self, key: str, value: int) -> None:
+        """Show an accepted command right away, then re-read the device."""
+        self._controls[key] = value
+        self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()

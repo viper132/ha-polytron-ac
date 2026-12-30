@@ -14,6 +14,10 @@
         "data": {
           "otp_code": "OTP Code (6 digits)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to Polytron again",
+        "description": "The session for **{phone}** needs to be renewed. Submit to receive a new OTP on WhatsApp."
       }
     },
     "error": {
@@ -22,7 +26,9 @@
       "cannot_connect": "Failed to connect to Polytron IoT cloud. Check your internet connection."
     },
     "abort": {
-      "already_configured": "This Polytron account is already configured."
+      "already_configured": "This Polytron account is already configured.",
+      "reauth_successful": "Signed in again.",
+      "reconfigure_successful": "Reconnected."
     }
   }
 }
