@@ -53,8 +53,8 @@ This integration replaces the legacy, slow official mobile app with native, ligh
 
 ### Option 2: Manual Installation
 
-1. Download the latest release archive (`polytron_ac.zip`) from the [Releases](https://github.com/viper132/ha-polytron-ac/releases) page.
-2. Extract the `polytron_ac` directory into your Home Assistant configuration directory:
+1. Download **Source code (zip)** from the latest [release](https://github.com/viper132/ha-polytron-ac/releases/latest).
+2. Extract the `custom_components/polytron_ac` directory into your Home Assistant configuration directory:
    ```text
    /config/custom_components/polytron_ac/
    ```
